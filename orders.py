@@ -1,5 +1,7 @@
 """Podstawowe operacje na zamówieniach."""
 
+from datetime import datetime, timedelta
+
 from customers import get_customer_name
 from products import format_price
 from storage import load_json, save_json
@@ -19,6 +21,13 @@ KNOWN_ORDER_STATUSES = [
 MANAGEABLE_ORDER_STATUSES = ["NEW", "PAID", "PROCESSING", "SHIPPED", "DELIVERED"]
 PAYMENT_METHODS = ["CARD", "TRANSFER", "CASH_ON_DELIVERY"]
 DELIVERY_METHODS = ["COURIER", "PARCEL_LOCKER", "PICKUP_POINT", "STORE_PICKUP"]
+
+CANCELLATION_TIME_LIMITS = {
+    "NEW": None,
+    "PAID": timedelta(minutes=30),
+    "PROCESSING": timedelta(minutes=15),
+}
+NON_CANCELLABLE_STATUSES = {"SHIPPED", "DELIVERED", "CANCELLED"}
 
 
 def load_orders():
@@ -102,6 +111,48 @@ def change_order_status(order, new_status):
         raise ValueError("Statusu zamówienia anulowanego nie można zmienić.")
 
     order["status"] = normalized_status
+
+
+def cancel_order(order, current_time=None):
+    """Anuluje zamówienie w pamięci, jeśli spełnia reguły statusu i limitu czasu.
+
+    Zwraca:
+        bool: True, jeśli dla płatności CARD lub TRANSFER wymagany jest ręczny
+        zwrot środków; False w pozostałych przypadkach (np. CASH_ON_DELIVERY).
+
+    Zgłasza:
+        ValueError: Gdy zamówienie nie istnieje, ma niepoprawne dane daty/statusu,
+        status uniemożliwia anulowanie lub przekroczono limit czasu.
+    """
+    if order is None:
+        raise ValueError("Nie znaleziono zamówienia.")
+
+    status = order.get("status")
+    if status in NON_CANCELLABLE_STATUSES:
+        raise ValueError(
+            f"Nie można anulować zamówienia o statusie {status}."
+        )
+    if status not in CANCELLATION_TIME_LIMITS:
+        raise ValueError(
+            f"Nie można anulować zamówienia o nieobsługiwanym statusie {status}."
+        )
+
+    time_limit = CANCELLATION_TIME_LIMITS[status]
+    if time_limit is not None:
+        now = current_time if current_time is not None else get_current_datetime()
+        try:
+            created_at = datetime.fromisoformat(order["created_at"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("Niepoprawna data utworzenia zamówienia.") from exc
+
+        elapsed = now - created_at
+        if elapsed > time_limit:
+            raise ValueError(
+                "Przekroczono dopuszczalny limit czasu na anulowanie zamówienia."
+            )
+
+    order["status"] = "CANCELLED"
+    return order.get("payment_method") in ("CARD", "TRANSFER")
 
 
 def sort_orders_by_date(orders, descending=True):
