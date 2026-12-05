@@ -28,6 +28,7 @@ CANCELLATION_TIME_LIMITS = {
     "PROCESSING": timedelta(minutes=15),
 }
 NON_CANCELLABLE_STATUSES = {"SHIPPED", "DELIVERED", "CANCELLED"}
+MANUAL_REFUND_PAYMENT_METHODS = {"CARD", "TRANSFER"}
 
 
 def load_orders():
@@ -113,6 +114,11 @@ def change_order_status(order, new_status):
     order["status"] = normalized_status
 
 
+def requires_manual_refund(payment_method):
+    """Określa, czy po anulowaniu zamówienia wymagany jest ręczny zwrot środków."""
+    return payment_method in MANUAL_REFUND_PAYMENT_METHODS
+
+
 def cancel_order(order, current_time=None):
     """Anuluje zamówienie w pamięci, jeśli spełnia reguły statusu i limitu czasu.
 
@@ -152,7 +158,7 @@ def cancel_order(order, current_time=None):
             )
 
     order["status"] = "CANCELLED"
-    return order.get("payment_method") in ("CARD", "TRANSFER")
+    return requires_manual_refund(order.get("payment_method"))
 
 
 def sort_orders_by_date(orders, descending=True):
