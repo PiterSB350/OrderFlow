@@ -7,6 +7,7 @@ from orders import (
     PAYMENT_METHODS,
     add_order,
     build_order_item,
+    cancel_order,
     change_order_status,
     create_order,
     display_order_details,
@@ -23,6 +24,7 @@ from products import (
     get_available_products,
     load_products,
 )
+from time_utils import get_current_datetime
 from validation import is_valid_identifier, parse_positive_integer
 
 
@@ -36,6 +38,7 @@ def show_menu():
     print("3. Utwórz zamówienie")
     print("4. Zmień status zamówienia")
     print("5. Raport zamówień")
+    print("6. Anuluj zamówienie")
     print("0. Zakończ")
     print("-" * 44)
 
@@ -214,6 +217,32 @@ def handle_status_change():
     print(f'Status zamówienia {order["id"]} zmieniono na {new_status}.\n')
 
 
+def handle_order_cancellation():
+    """Obsługuje anulowanie zamówienia."""
+    order_id = input("Podaj ID zamówienia: ").strip()
+    if not is_valid_identifier(order_id, "ORD"):
+        print("Nie znaleziono zamówienia lub podano niepoprawne ID.\n")
+        return
+
+    orders = load_orders()
+    order = find_order_by_id(orders, order_id)
+    if order is None:
+        print("Nie znaleziono zamówienia lub podano niepoprawne ID.\n")
+        return
+
+    try:
+        refund_required = cancel_order(order, current_time=get_current_datetime())
+    except ValueError as error:
+        print(f"{error}\n")
+        return
+
+    save_orders(orders)
+    print(f'Anulowano zamówienie {order["id"]}.')
+    if refund_required:
+        print("Wymagany ręczny zwrot środków poza aplikacją (płatność CARD/TRANSFER).")
+    print()
+
+
 def handle_order_report():
     """Obsługuje wyświetlenie podsumowania zamówień."""
     show_section("RAPORT ZAMÓWIEŃ", 50)
@@ -228,6 +257,7 @@ def main():
         "3": handle_order_creation,
         "4": handle_status_change,
         "5": handle_order_report,
+        "6": handle_order_cancellation,
     }
 
     while True:
