@@ -2,7 +2,7 @@ import copy
 from datetime import datetime, timedelta
 import unittest
 
-from orders import cancel_order
+from orders import cancel_order, requires_manual_refund
 
 BASE_CREATED_AT = datetime(2026, 11, 28, 12, 0, 0)
 
@@ -149,3 +149,19 @@ class TestCancelOrder(unittest.TestCase):
             cancel_order(order, current_time=self.base_time + timedelta(minutes=10))
 
         self.assertEqual(order, snapshot)
+
+
+class TestRequiresManualRefund(unittest.TestCase):
+    def test_card_requires_manual_refund(self):
+        self.assertTrue(requires_manual_refund("CARD"))
+
+    def test_transfer_requires_manual_refund(self):
+        self.assertTrue(requires_manual_refund("TRANSFER"))
+
+    def test_cash_on_delivery_does_not_require_manual_refund(self):
+        self.assertFalse(requires_manual_refund("CASH_ON_DELIVERY"))
+
+    def test_unknown_or_empty_payment_method_returns_false(self):
+        self.assertFalse(requires_manual_refund("UNKNOWN"))
+        self.assertFalse(requires_manual_refund(""))
+        self.assertFalse(requires_manual_refund(None))
